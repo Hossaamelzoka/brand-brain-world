@@ -137,6 +137,7 @@ export function Hero() {
   const lastStep = useRef(0)
   const wasGrounded = useRef(true)
   const safe = useRef(new THREE.Vector3(...SPAWN))
+  const safePrev = useRef(new THREE.Vector3(...SPAWN))
   const coyote = useRef(0)
   const teleport = useGame((s) => s.teleport)
   const busy = useGame((s) => s.activeStation !== null || s.mapOpen || !s.started)
@@ -167,6 +168,8 @@ export function Hero() {
   useEffect(() => {
     if (teleport) {
       place(teleport.pos)
+      safe.current.set(...teleport.pos)
+      safePrev.current.set(...teleport.pos)
       if (teleport.camYaw !== undefined) {
         input.camYaw = teleport.camYaw
         heroState.yaw = teleport.camYaw + Math.PI
@@ -237,10 +240,18 @@ export function Hero() {
     if (heroState.grounded && !wasGrounded.current && vy.current < -6) sfx.land()
     wasGrounded.current = heroState.grounded
 
-    // remember last safe ground, respawn if we fall into the clouds
-    if (heroState.grounded) safe.current.set(next.x, next.y + 0.5, next.z)
-    if (next.y < -30) {
-      place(safe.current.clone())
+    // remember buffered safe ground (away from the immediate cliff edge) and auto-respawn if fallen
+    if (heroState.grounded && next.y > -6) {
+      const d2 = (next.x - safe.current.x) ** 2 + (next.z - safe.current.z) ** 2
+      if (d2 > 2.25) {
+        safePrev.current.copy(safe.current)
+        safe.current.set(next.x, next.y + 0.6, next.z)
+      }
+    }
+    if (next.y < -22) {
+      const target = safePrev.current.clone()
+      safe.current.copy(target)
+      place(target)
     }
   })
 
@@ -257,7 +268,7 @@ export function Hero() {
   )
 }
 
-/** Third-person orbit camera + "above the clouds" overview mode + station focus. */
+/** Third-person orbit camera + "above the clouds" overview mode (orbit/pan/wide zoom) + station focus. */
 export function CameraRig() {
   const { camera, gl } = useThree()
   const mode = useGame((s) => s.cameraMode)
@@ -272,42 +283,119 @@ export function CameraRig() {
     if (teleport) snapNext.current = true
   }, [teleport])
 
+  // Frame the whole 4-island archipelago when entering Sky mode
+  useEffect(() => {
+    if (mode === 'sky') {
+      input.skyTargetX = 0
+      input.skyTargetZ = -2
+      input.skyDist = 175
+      input.skyPitch = 0.72
+    }
+  }, [mode])
+
   useEffect(() => {
     const el = gl.domElement
-    let dragging = false
-    let lx = 0
-    let ly = 0
-    let pid = -1
+    const ptrs = new Map<number, { x: number; y: number; button: number }>()
+    let prevPinchDist = 0
+    let prevMidX = 0
+    let prevMidY = 0
+
+    const panSky = (dx: number, dy: number) => {
+      const scale = input.skyDist * 0.0022
+      const sy = Math.sin(input.skyYaw)
+      const cy = Math.cos(input.skyYaw)
+      // screen right = (cy, -sy), screen up/forward = (-sy, -cy)
+      input.skyTargetX = THREE.MathUtils.clamp(input.skyTargetX - (dx * cy + dy * sy) * scale, -110, 110)
+      input.skyTargetZ = THREE.MathUtils.clamp(input.skyTargetZ - (-dx * sy + dy * cy) * scale, -110, 110)
+    }
+
     const down = (e: PointerEvent) => {
-      if (dragging) return
-      if (e.pointerType === 'touch' && (e.target as HTMLElement) !== el) return
-      dragging = true
-      pid = e.pointerId
-      lx = e.clientX
-      ly = e.clientY
+      if ((e.target as HTMLElement) !== el) return
+      ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, button: e.button })
+      if (ptrs.size === 2) {
+        const [a, b] = [...ptrs.values()]
+        prevPinchDist = Math.hypot(b.x - a.x, b.y - a.y)
+        prevMidX = (a.x + b.x) / 2
+        prevMidY = (a.y + b.y) / 2
+      }
     }
+
     const move = (e: PointerEvent) => {
-      if (!dragging || e.pointerId !== pid) return
-      const k = e.pointerType === 'touch' ? 0.006 : 0.005
-      input.camYaw -= (e.clientX - lx) * k
-      input.camPitch = THREE.MathUtils.clamp(input.camPitch + (e.clientY - ly) * k, 0.05, 1.25)
-      lx = e.clientX
-      ly = e.clientY
+      const cur = ptrs.get(e.pointerId)
+      if (!cur) return
+      const dx = e.clientX - cur.x
+      const dy = e.clientY - cur.y
+      cur.x = e.clientX
+      cur.y = e.clientY
+
+      const isSky = useGame.getState().cameraMode === 'sky'
+
+      if (ptrs.size === 2) {
+        const [a, b] = [...ptrs.values()]
+        const dist = Math.hypot(b.x - a.x, b.y - a.y)
+        const midX = (a.x + b.x) / 2
+        const midY = (a.y + b.y) / 2
+        if (prevPinchDist > 0) {
+          const delta = prevPinchDist - dist
+          if (isSky) {
+            input.skyDist = THREE.MathUtils.clamp(input.skyDist + delta * 0.65, 45, 280)
+            panSky(midX - prevMidX, midY - prevMidY)
+          } else {
+            input.camDist = THREE.MathUtils.clamp(input.camDist + delta * 0.055, 4.5, 30)
+          }
+        }
+        prevPinchDist = dist
+        prevMidX = midX
+        prevMidY = midY
+        return
+      }
+
+      if (ptrs.size === 1) {
+        if (isSky) {
+          // right-click or shift+drag pans in sky overview; left/touch drag orbits freely
+          if (cur.button === 2 || e.shiftKey) {
+            panSky(dx, dy)
+          } else {
+            const k = e.pointerType === 'touch' ? 0.0055 : 0.0045
+            input.skyYaw -= dx * k
+            input.skyPitch = THREE.MathUtils.clamp(input.skyPitch + dy * k, 0.22, 1.45)
+          }
+        } else {
+          const k = e.pointerType === 'touch' ? 0.006 : 0.005
+          input.camYaw -= dx * k
+          input.camPitch = THREE.MathUtils.clamp(input.camPitch + dy * k, 0.05, 1.25)
+        }
+      }
     }
+
     const up = (e: PointerEvent) => {
-      if (e.pointerId === pid) dragging = false
+      ptrs.delete(e.pointerId)
+      if (ptrs.size < 2) prevPinchDist = 0
     }
+
     const wheel = (e: WheelEvent) => {
-      input.camDist = THREE.MathUtils.clamp(input.camDist + e.deltaY * 0.01, 4.5, 26)
+      const isSky = useGame.getState().cameraMode === 'sky'
+      if (isSky) {
+        input.skyDist = THREE.MathUtils.clamp(input.skyDist + e.deltaY * 0.14, 45, 280)
+      } else {
+        input.camDist = THREE.MathUtils.clamp(input.camDist + e.deltaY * 0.012, 4.5, 30)
+      }
       e.preventDefault()
     }
+
+    const ctxMenu = (e: MouseEvent) => {
+      if (useGame.getState().cameraMode === 'sky') e.preventDefault()
+    }
+
     el.addEventListener('pointerdown', down)
+    el.addEventListener('contextmenu', ctxMenu)
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
     window.addEventListener('pointercancel', up)
     el.addEventListener('wheel', wheel, { passive: false })
     return () => {
       el.removeEventListener('pointerdown', down)
+      el.removeEventListener('contextmenu', ctxMenu)
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
       window.removeEventListener('pointercancel', up)
@@ -326,8 +414,13 @@ export function CameraRig() {
       want.set(p.pos[0] + fx * 7.5 + fz * 2.5, p.pos[1] + 3.6, p.pos[2] + fz * 7.5 - fx * 2.5)
       lookWant.set(p.pos[0], p.pos[1] + 1.8, p.pos[2])
     } else if (mode === 'sky') {
-      want.set(h.x + 55, h.y + 70, h.z + 75)
-      lookWant.set(h.x * 0.6, 0, h.z * 0.6)
+      const cp = Math.cos(input.skyPitch)
+      want.set(
+        input.skyTargetX + Math.sin(input.skyYaw) * cp * input.skyDist,
+        4 + Math.sin(input.skyPitch) * input.skyDist,
+        input.skyTargetZ + Math.cos(input.skyYaw) * cp * input.skyDist,
+      )
+      lookWant.set(input.skyTargetX, 2, input.skyTargetZ)
     } else {
       const cp = Math.cos(input.camPitch)
       want.set(
@@ -342,7 +435,7 @@ export function CameraRig() {
       look.copy(lookWant)
       snapNext.current = false
     } else {
-      const k = 1 - Math.exp(-dt * (active !== null ? 3 : mode === 'sky' ? 2 : 9))
+      const k = 1 - Math.exp(-dt * (active !== null ? 3 : mode === 'sky' ? 5 : 9))
       camera.position.lerp(want, k)
       look.lerp(lookWant, k)
     }

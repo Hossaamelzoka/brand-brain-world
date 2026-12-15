@@ -34,7 +34,7 @@ function Loader() {
 export default function App() {
   useKeyboard()
   const started = useGame((s) => s.started)
-  const overlayOpen = useGame((s) => s.activeStation !== null || s.mapOpen)
+  const overlayOpen = useGame((s) => s.activeStation !== null || s.mapOpen || s.cameraMode === 'sky')
   const fog = useMemo(() => new THREE.Fog('#EEDBC5', 90, 380), [])
   return (
     <>

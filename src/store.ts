@@ -112,4 +112,9 @@ export const input = {
   camYaw: 0, // camera azimuth around hero (0 = camera south of hero, looking north at the arch)
   camPitch: 0.42,
   camDist: 11,
+  skyYaw: 0.35,
+  skyPitch: 0.72,
+  skyDist: 175,
+  skyTargetX: 0,
+  skyTargetZ: -2,
 }

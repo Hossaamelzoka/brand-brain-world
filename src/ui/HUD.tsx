@@ -287,9 +287,8 @@ function StationModal() {
               onClick={() => {
                 sfx.shimmer()
                 const p = placementOf(nextId)
-                const back: V3 = [p.pos[0] + Math.sin(p.yaw) * 4.2, p.pos[1] + 1, p.pos[2] + Math.cos(p.yaw) * 4.2]
-                travel(back)
-                input.camYaw = p.yaw
+                const back: V3 = [p.pos[0] + Math.sin(p.yaw) * 3.1, p.pos[1] + 1, p.pos[2] + Math.cos(p.yaw) * 3.1]
+                travel(back, p.yaw)
               }}
             >
               انقلني للمحطة الجاية ←
@@ -336,8 +335,7 @@ function SkyMap() {
   const go = (id: number) => {
     const p = placementOf(id)
     sfx.shimmer()
-    travel([p.pos[0] + Math.sin(p.yaw) * 4.2, p.pos[1] + 1, p.pos[2] + Math.cos(p.yaw) * 4.2])
-    input.camYaw = p.yaw
+    travel([p.pos[0] + Math.sin(p.yaw) * 3.1, p.pos[1] + 1, p.pos[2] + Math.cos(p.yaw) * 3.1], p.yaw)
   }
   const hs = hover ? STATIONS[hover - 1] : null
   return (
