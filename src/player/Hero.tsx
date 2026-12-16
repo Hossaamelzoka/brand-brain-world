@@ -13,7 +13,38 @@ const SPRINT = 10.5
 const JUMP = 9.5
 const GRAVITY = 26
 
-/** Stylised Brand Brain explorer: cream tunic, green cap & scarf, gold satchel. */
+/** Crisp canvas texture for the "THE BRAND BRAIN." logo patch on the backpack. */
+function makeBrandLogoTex() {
+  const c = document.createElement('canvas')
+  c.width = 256
+  c.height = 192
+  const g = c.getContext('2d')!
+  g.fillStyle = '#FFFFFF'
+  g.beginPath()
+  g.roundRect(4, 4, 248, 184, 24)
+  g.fill()
+  g.strokeStyle = 'rgba(54, 69, 50, 0.22)'
+  g.lineWidth = 6
+  g.stroke()
+  g.fillStyle = '#364532'
+  g.textAlign = 'left'
+  g.textBaseline = 'top'
+  g.font = '800 24px Cairo, system-ui, sans-serif'
+  g.fillText('THE', 22, 18)
+  g.font = '900 56px Cairo, system-ui, sans-serif'
+  g.fillText('BRAND', 20, 44)
+  g.fillText('BRAIN', 20, 102)
+  g.fillStyle = '#9C6139'
+  g.beginPath()
+  g.arc(216, 146, 10, 0, Math.PI * 2)
+  g.fill()
+  const t = new THREE.CanvasTexture(c)
+  t.colorSpace = THREE.SRGBColorSpace
+  t.anisotropy = 8
+  return t
+}
+
+/** Stylised Brand Brain explorer: black short-sleeve tee, black pants, white sneakers, and branded backpack. */
 function HeroModel({ phase }: { phase: React.MutableRefObject<number> }) {
   const m = mats()
   const legL = useRef<THREE.Group>(null)
@@ -21,7 +52,19 @@ function HeroModel({ phase }: { phase: React.MutableRefObject<number> }) {
   const armL = useRef<THREE.Group>(null)
   const armR = useRef<THREE.Group>(null)
   const body = useRef<THREE.Group>(null)
-  const skin = useMemo(() => new THREE.MeshStandardMaterial({ color: '#E8B996', roughness: 0.7 }), [])
+  const outfit = useMemo(
+    () => ({
+      skin: new THREE.MeshStandardMaterial({ color: '#E8B996', roughness: 0.72 }),
+      shirt: new THREE.MeshStandardMaterial({ color: '#1F2024', roughness: 0.86 }),
+      pants: new THREE.MeshStandardMaterial({ color: '#16171A', roughness: 0.92 }),
+      sneaker: new THREE.MeshStandardMaterial({ color: '#F7F7F5', roughness: 0.48 }),
+      sole: new THREE.MeshStandardMaterial({ color: '#DEDCD5', roughness: 0.75 }),
+      pack: new THREE.MeshStandardMaterial({ color: '#2B3728', roughness: 0.8 }),
+      strap: new THREE.MeshStandardMaterial({ color: '#1A2118', roughness: 0.85 }),
+      logo: new THREE.MeshStandardMaterial({ map: makeBrandLogoTex(), roughness: 0.45 }),
+    }),
+    [],
+  )
   useFrame(() => {
     const s = Math.min(heroState.speed / SPRINT, 1)
     const sw = Math.sin(phase.current) * 0.9 * s
@@ -33,48 +76,102 @@ function HeroModel({ phase }: { phase: React.MutableRefObject<number> }) {
   })
   return (
     <group ref={body}>
-      {/* legs */}
+      {/* legs (black pants) + white sneakers */}
       {[[-0.16, legL], [0.16, legR]].map(([x, ref]) => (
         <group key={x as number} ref={ref as React.RefObject<THREE.Group>} position={[x as number, 0.72, 0]}>
-          <mesh material={m.woodDark} position={[0, -0.32, 0]} castShadow>
-            <capsuleGeometry args={[0.11, 0.42, 4, 8]} />
+          <mesh material={outfit.pants} position={[0, -0.3, 0]} castShadow>
+            <capsuleGeometry args={[0.115, 0.4, 4, 10]} />
           </mesh>
-          <mesh material={m.dark} position={[0, -0.64, 0.05]} castShadow>
-            <boxGeometry args={[0.2, 0.12, 0.32]} />
+          {/* white sneaker upper */}
+          <mesh material={outfit.sneaker} position={[0, -0.61, 0.04]} castShadow>
+            <boxGeometry args={[0.21, 0.11, 0.3]} />
+          </mesh>
+          {/* rounded white toe cap */}
+          <mesh material={outfit.sneaker} position={[0, -0.625, 0.19]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+            <cylinderGeometry args={[0.1, 0.1, 0.06, 12]} />
+          </mesh>
+          {/* sneaker sole */}
+          <mesh material={outfit.sole} position={[0, -0.675, 0.055]} castShadow>
+            <boxGeometry args={[0.22, 0.04, 0.34]} />
           </mesh>
         </group>
       ))}
-      {/* torso */}
-      <mesh material={m.cream} position={[0, 1.08, 0]} castShadow>
-        <capsuleGeometry args={[0.3, 0.42, 6, 14]} />
+
+      {/* waist / pants top */}
+      <mesh material={outfit.pants} position={[0, 0.8, 0]} castShadow>
+        <cylinderGeometry args={[0.31, 0.3, 0.16, 16]} />
       </mesh>
-      <mesh material={m.green} position={[0, 0.86, 0]} castShadow>
-        <cylinderGeometry args={[0.33, 0.36, 0.12, 16]} />
+
+      {/* torso (black short-sleeve t-shirt) */}
+      <mesh material={outfit.shirt} position={[0, 1.14, 0]} castShadow>
+        <capsuleGeometry args={[0.3, 0.38, 6, 16]} />
       </mesh>
-      {/* scarf */}
-      <mesh material={m.green} position={[0, 1.42, 0]} rotation={[Math.PI / 2, 0, 0]} castShadow>
-        <torusGeometry args={[0.22, 0.08, 8, 18]} />
+      {/* t-shirt hem */}
+      <mesh material={outfit.shirt} position={[0, 0.9, 0]} castShadow>
+        <cylinderGeometry args={[0.315, 0.325, 0.1, 16]} />
       </mesh>
-      {/* satchel */}
-      <mesh material={m.mustard} position={[0.3, 0.95, -0.12]} castShadow>
-        <boxGeometry args={[0.16, 0.3, 0.3]} />
+      {/* crew-neck collar + neck */}
+      <mesh material={outfit.shirt} position={[0, 1.44, 0]} rotation={[Math.PI / 2, 0, 0]}>
+        <torusGeometry args={[0.16, 0.035, 8, 18]} />
       </mesh>
-      <mesh material={m.wood} position={[0, 1.15, 0]} rotation={[0, 0, 0.75]}>
-        <torusGeometry args={[0.36, 0.025, 4, 20]} />
+      <mesh material={outfit.skin} position={[0, 1.5, 0]}>
+        <cylinderGeometry args={[0.11, 0.12, 0.14, 12]} />
       </mesh>
-      {/* arms */}
+
+      {/* backpack with Brand Brain logo on the back */}
+      <group position={[0, 1.16, -0.35]}>
+        {/* main pack body */}
+        <mesh material={outfit.pack} castShadow receiveShadow>
+          <boxGeometry args={[0.48, 0.54, 0.24]} />
+        </mesh>
+        {/* rounded top flap */}
+        <mesh material={outfit.pack} position={[0, 0.26, 0]} rotation={[0, 0, Math.PI / 2]} castShadow>
+          <cylinderGeometry args={[0.12, 0.12, 0.48, 14]} />
+        </mesh>
+        {/* lower front pocket */}
+        <mesh material={outfit.pack} position={[0, -0.14, -0.13]} castShadow>
+          <boxGeometry args={[0.42, 0.2, 0.08]} />
+        </mesh>
+        {/* gold zipper trim */}
+        <mesh material={m.gold} position={[0, -0.04, -0.175]}>
+          <boxGeometry args={[0.38, 0.02, 0.015]} />
+        </mesh>
+        {/* Brand Brain logo patch (facing -Z toward the camera) */}
+        <mesh material={outfit.logo} position={[0, 0.11, -0.128]} rotation={[0, Math.PI, 0]}>
+          <planeGeometry args={[0.38, 0.285]} />
+        </mesh>
+        {/* top handle */}
+        <mesh material={outfit.strap} position={[0, 0.37, 0]}>
+          <torusGeometry args={[0.07, 0.018, 6, 14, Math.PI]} />
+        </mesh>
+      </group>
+      {/* backpack shoulder straps wrapping front-to-back over the shoulders */}
+      {[-0.2, 0.2].map((x) => (
+        <mesh key={x} material={outfit.strap} position={[x, 1.18, -0.04]} rotation={[0, Math.PI / 2, 0]} scale={[0.92, 1.05, 1]}>
+          <torusGeometry args={[0.27, 0.03, 6, 20]} />
+        </mesh>
+      ))}
+
+      {/* arms: black short sleeves + bare forearms */}
       {[[-0.4, armL], [0.4, armR]].map(([x, ref]) => (
         <group key={x as number} ref={ref as React.RefObject<THREE.Group>} position={[x as number, 1.32, 0]}>
-          <mesh material={m.cream} position={[0, -0.25, 0]} castShadow>
-            <capsuleGeometry args={[0.09, 0.36, 4, 8]} />
+          {/* short black sleeve */}
+          <mesh material={outfit.shirt} position={[0, -0.07, 0]} castShadow>
+            <capsuleGeometry args={[0.105, 0.14, 4, 10]} />
           </mesh>
-          <mesh material={skin} position={[0, -0.52, 0]}>
-            <sphereGeometry args={[0.09, 10, 8]} />
+          {/* bare forearm */}
+          <mesh material={outfit.skin} position={[0, -0.32, 0]} castShadow>
+            <capsuleGeometry args={[0.082, 0.24, 4, 8]} />
+          </mesh>
+          {/* hand */}
+          <mesh material={outfit.skin} position={[0, -0.5, 0]}>
+            <sphereGeometry args={[0.088, 10, 8]} />
           </mesh>
         </group>
       ))}
+
       {/* head */}
-      <mesh material={skin} position={[0, 1.78, 0]} castShadow>
+      <mesh material={outfit.skin} position={[0, 1.78, 0]} castShadow>
         <sphereGeometry args={[0.27, 20, 16]} />
       </mesh>
       {[-0.09, 0.09].map((x) => (
